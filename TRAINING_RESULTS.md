@@ -19,14 +19,18 @@
 | Coletor (reconsulta antes de gerar dados) | 4.677 consultas, 17.266 chunks, 1 feedback positivo, 2 chunks rotulados; `ready_for_training=false` |
 | Laya trainer | 0.5.6; opções conferidas na CLI instalada |
 | Ambiente uv | Python 3.12.15, PyTorch 2.15.0+cu132, CUDA 13.2, Transformers 5.24.1, Pydantic 2.14.4, httpx 0.29.0 |
-| Testes unitários offline | 9 passaram no ambiente isolado |
+| Testes unitários offline | 10 passaram no ambiente isolado |
 | Smoke test Qdrant | 5 candidatos recuperados; coletor de produção não tocado |
 | Professor Inkling | 3/3 controles; 22,782 s com carga fria; 1.661 tokens de prompt + 392 de conclusão |
 | Professor Ornith | 2/3 controles; hardware diferente recebeu relevância 2 e suficiência falsa |
 | Professor Qwen | Rota terminou com erro HTTP em 5,01 s; sem resultado válido de qualidade |
 | GPU após avaliação Inkling | 11.478 MiB usados, 447 MiB livres, 38,88 °C, 0% de utilização; Inkling mantido para geração |
 | RAM durante a preparação do piloto | 31 GiB usados, 17 GiB livres, 30 GiB disponíveis |
-| Pares gerados / treino | 0 / não iniciado |
+| Consultas sintéticas propostas | 456 (229 pt, 152 en, 75 mistas) em 152 documentos |
+| Estilos de consulta | 158 diretas, 142 técnicas, 63 com erro leve, 93 informais |
+| Candidatos consultados no Qdrant | 2.736 pares, com trecho-fonte e candidatos recuperados |
+| Rotulagem sintética | 6 pares no checkpoint; rotulagem dos demais em andamento |
+| Pares finais / treino | Ainda não validados / não iniciado |
 
 ## Comparativos
 

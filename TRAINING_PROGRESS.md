@@ -23,6 +23,9 @@ Geração do piloto de 500 pares com `strata/inkling-2-mini-sq-10`. Nenhum trein
 - [x] Compatibilidade do professor corrigida: NInfer rejeita `response_format`; agora usamos JSON instruído, validação Pydantic e `reasoning_effort=none`.
 - [x] Checkpoint de geração por lote implementado em `query_batches.jsonl` para permitir retomada.
 - [x] Após a avaliação, VRAM medida em 11.478 MiB usados/447 MiB livres, 38,88 °C e 0% de utilização; Inkling está carregado para geração.
+- [x] Geração concluída: 152 documentos, 456 consultas únicas; 229 pt, 152 en, 75 mistas; estilos direct 158, technical 142, typo 63, informal 93.
+- [x] Mineração Qdrant concluída: 2.736 pares candidatos, incluindo trecho-fonte e resultados recuperados; rotulagem em andamento.
+- [x] Primeiro lote de rótulos: 6 exemplos validados via JSON do Strata e salvos nos checkpoints; 10 testes offline passaram após a correção.
 
 ## Pendências imediatas
 

@@ -78,12 +78,39 @@ def test_teacher_uses_portable_json_contract_and_disables_reasoning(monkeypatch)
         return Response()
 
     monkeypatch.setattr("synthetic_training.teacher_client.httpx.post", fake_post)
-    result = HubTeacher("local/test-model").complete_validated(
+    result = HubTeacher("ninfer/test-model").complete_validated(
         "label_candidates", "Return JSON.", "Score candidate-123.", LabelBatch
     )
     assert result.labels[0].candidate_id == "candidate-123"
     assert observed["reasoning_effort"] == "none"
     assert "response_format" not in observed
+
+
+def test_strata_teacher_requests_hub_json_validation(monkeypatch):
+    observed = {}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            content = (
+                '{"labels":[{"candidate_id":"candidate-123","relevance":'
+                '{"relevance":{"0":0.0,"1":0.1,"2":0.9},'
+                '"sufficient":{"false":0.1,"true":0.9},"rationale":"Direct evidence."}}]}'
+            )
+            return {"choices": [{"message": {"content": content}}]}
+
+    def fake_post(url, json, timeout):
+        observed.update(json)
+        return Response()
+
+    monkeypatch.setattr("synthetic_training.teacher_client.httpx.post", fake_post)
+    result = HubTeacher("strata/inkling-2-mini-sq-10").complete_validated(
+        "label_candidates", "Return JSON.", "Score candidate-123.", LabelBatch
+    )
+    assert result.labels[0].candidate_id == "candidate-123"
+    assert observed["response_format"] == {"type": "json_object"}
 
 
 def test_query_generation_resumes_by_completed_document_batch():
