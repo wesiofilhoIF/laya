@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-27T22:03:37.394508+00:00",
-  "status": "in_progress",
-  "phase": "synthetic_query_generation",
+  "updated_at": "2026-11-27T23:30:39.593882+00:00",
+  "status": "needs_attention",
+  "phase": "pilot_evaluation",
   "completed_phases": [
     "environment_audit",
     "local_qdrant_smoke",
@@ -46,25 +46,62 @@
   },
   "dataset": {
     "target": 500,
-    "synthetic_pairs": 0,
+    "synthetic_pairs": 500,
     "real_teacher_labeled": 0,
     "human_reviewed": 0,
-    "train": 0,
-    "validation": 0,
-    "test": 0
+    "train": 350,
+    "validation": 75,
+    "test": 75
   },
   "training": {
-    "started": false,
-    "checkpoint": null,
-    "epochs_completed": 0
+    "started": true,
+    "run_name": "pilot",
+    "checkpoint": "/home/paulo/rag-cpu/models/laya/pilot/checkpoint_latest",
+    "epochs_completed": 4,
+    "return_code": 0,
+    "loss": "soft-ce",
+    "seed": 42,
+    "result": "benchmarks/training-pilot.json",
+    "controls": [
+      {
+        "seed": 123,
+        "checkpoint": "models/laya/pilot-seed123/checkpoint_latest",
+        "result": "benchmarks/training-pilot-seed123.json"
+      },
+      {
+        "seed": 123,
+        "checkpoint": "models/laya/pilot-seed123-instrumented/checkpoint_latest",
+        "result": "benchmarks/training-pilot-seed123-instrumented.json",
+        "optimizer_steps": 159,
+        "scaler_attempts": 160
+      }
+    ]
   },
   "artifacts": {
     "datasets": "datasets/",
     "models": "models/laya/",
     "benchmarks": "benchmarks/"
   },
-  "next_step": "Resume query generation from query_batches.jsonl, then mine Qdrant candidates.",
+  "next_step": "Investigate false negatives using new data/validation; complete full Qdrant/BGE evaluation, apply replay in a validated incremental cycle, and keep production filtering disabled.",
   "documents_loaded": 152,
-  "query_documents_processed": 18,
-  "query_records": 54
+  "query_documents_processed": 152,
+  "query_records": 456,
+  "candidate_pairs_mined": 2736,
+  "labeled_pairs": 553,
+  "evaluation": {
+    "label_source": "teacher_unreviewed",
+    "real_queries": 30,
+    "real_pairs": 90,
+    "real_relevance_fn_base": 3,
+    "real_relevance_fn_pilot": 11,
+    "real_relevance_positive": 19,
+    "test_relevance_fn_base": 6,
+    "test_relevance_fn_pilot": 15,
+    "test_positive": 61,
+    "onnx_fp32_export_verified": true,
+    "onnx_int8_export_verified": false,
+    "shadow_default": "off",
+    "shadow_integration_smoke": "passed"
+  },
+  "real_evaluation_labeled": 90
 }

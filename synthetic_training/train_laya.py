@@ -71,6 +71,16 @@ def prepare_gpu(teacher_id: str | None = None, min_free_mib: int = 9500) -> dict
     gpu = _gpu_sample()
     if not gpu:
         raise RuntimeError("nvidia-smi could not report GPU telemetry")
+    try:
+        comfy = httpx.get("http://127.0.0.1:8188/queue", timeout=5)
+        comfy.raise_for_status()
+        queue_state = comfy.json()
+        if not isinstance(queue_state, dict) or not {'queue_running', 'queue_pending'} <= queue_state.keys():
+            raise RuntimeError("ComfyUI queue response is incomplete")
+        if queue_state['queue_running'] or queue_state['queue_pending']:
+            raise RuntimeError("ComfyUI has active or queued work; refusing GPU training")
+    except httpx.HTTPError as exc:
+        raise RuntimeError("cannot verify ComfyUI queue before GPU training") from exc
     teacher_id = teacher_id or _saved_teacher_id()
     residents = _hub_gpu_residents()
     if residents:
@@ -86,14 +96,6 @@ def prepare_gpu(teacher_id: str | None = None, min_free_mib: int = 9500) -> dict
                     collect(nested)
         collect(residents)
         if teacher_id and teacher_id in all_ids and all_ids == {teacher_id}:
-            try:
-                comfy = httpx.get("http://127.0.0.1:8188/queue", timeout=5)
-                comfy.raise_for_status()
-                queue_state = comfy.json()
-                if queue_state.get("queue_running") or queue_state.get("queue_pending"):
-                    raise RuntimeError("ComfyUI has active or queued work; refusing to unload GPU models")
-            except httpx.HTTPError as exc:
-                raise RuntimeError("cannot verify ComfyUI queue before Hub GPU unload") from exc
             response = httpx.post(f"{SETTINGS.hub_url.rstrip('/')}/v1/vram/unload", json={}, timeout=45)
             response.raise_for_status()
             time.sleep(3)
@@ -131,6 +133,8 @@ def run_training(args) -> dict:
         if not report["valid"]:
             raise RuntimeError(f"dataset invalid: {path} ({len(report['errors'])} schema errors)")
     command = _command(data, validation, out, args)
+    if args.instrument_steps and args.dry_run:
+        raise ValueError('step instrumentation is only meaningful for a real training run')
     if args.dry_run:
         if "--dry-run" not in subprocess.check_output([command[0], "--help"], text=True, stderr=subprocess.STDOUT, timeout=15):
             raise RuntimeError("installed laya-train does not document --dry-run")
@@ -142,6 +146,13 @@ def run_training(args) -> dict:
             raise RuntimeError(f"official laya-train --dry-run failed with exit code {completed.returncode}")
         return result
 
+    if args.instrument_steps:
+        counts_path = SETTINGS.benchmark_root / f'training-{args.run_name}-steps.json'
+        if counts_path.exists():
+            raise FileExistsError(f'refusing to overwrite optimizer-step counts: {counts_path}')
+        command = [sys.executable, '-m', 'synthetic_training.instrumented_train', '--counts', str(counts_path), '--', *command[1:]]
+    else:
+        counts_path = None
     before = prepare_gpu(args.teacher_id)
     out.mkdir(parents=True, exist_ok=True)
     log_path = SETTINGS.benchmark_root / f"training-{args.run_name}.log"
@@ -236,6 +247,7 @@ def run_training(args) -> dict:
         "epoch_intervals_including_checkpoint_s": [round(b - a, 2) for a, b in zip(epoch_end_times, epoch_end_times[1:])],
         "training_items_per_epoch": train_items,
         "planned_optimizer_updates": planned_updates,
+        "observed_step_counts": json.loads(counts_path.read_text()) if counts_path and counts_path.exists() else None,
         "overall_training_items_per_s": round(train_items * len(epoch_losses) / (time.monotonic() - started), 3) if train_items and epoch_losses else None,
         "checkpoint": last_checkpoint,
         "log": str(log_path),
@@ -301,6 +313,7 @@ def main(argv=None):
     parser.add_argument("--loss", choices=("soft-ce", "rlcd"), default="soft-ce")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--instrument-steps", action="store_true")
     parser.add_argument("--oom-retries", type=int, choices=(0, 1, 2), default=2)
     args = parser.parse_args(argv)
     print(json.dumps(run_with_oom_recovery(args), ensure_ascii=False, indent=2))

@@ -19,7 +19,7 @@
 | Coletor (reconsulta antes de gerar dados) | 4.677 consultas, 17.266 chunks, 1 feedback positivo, 2 chunks rotulados; `ready_for_training=false` |
 | Laya trainer | 0.5.6; opções conferidas na CLI instalada |
 | Ambiente uv | Python 3.12.15, PyTorch 2.15.0+cu132, CUDA 13.2, Transformers 5.24.1, Pydantic 2.14.4, httpx 0.29.0 |
-| Testes unitários offline | 16 passaram no ambiente isolado |
+| Testes unitários offline | 18 passaram no ambiente isolado |
 | Smoke test Qdrant | 5 candidatos recuperados; coletor de produção não tocado |
 | Professor Inkling | 3/3 controles; 22,782 s com carga fria; 1.661 tokens de prompt + 392 de conclusão |
 | Professor Ornith | 2/3 controles; hardware diferente recebeu relevância 2 e suficiência falsa |
@@ -56,6 +56,13 @@
 | Análise de truncamento na validação | 0 dos 9 falsos negativos de relevância direta estavam entre os 7 estados truncados |
 | Classe irrelevante na validação | Apenas 2/75 exemplos; nenhum dos 75 teve probabilidade de classe 0 >= 0,5. Não há base para calibrar filtro confiável |
 | Recuperação CUDA OOM | Teste simulado: micro-batch 2→1, acumulação 8→16, diretório novo e checkpoint preservado; sem teste de OOM real |
+| Consultas reais rotuladas | 90 pares de 30 consultas, 11 documentos no grupo de teste; 29 classe 0, 42 classe 1, 19 classe 2; sem revisão humana |
+| Relevância direta — consultas reais | Original FN 3/19, piloto FN 11/19; acurácia original 0,2333, piloto 0,5222 |
+| Suficiência — consultas reais | Original TP 13, FN 1, FP 74, TN 2; piloto TP 11, FN 3, FP 8, TN 68 |
+| Ranking em subconjunto coletado | Três trechos selecionados por consulta; em 11 consultas com resposta direta, MRR: cosseno 0,8030, BGE registrado 0,9091, Laya original 0,7576, piloto 0,9545. Rótulos da professora; não é recuperação completa ou Recall@5/10 |
+| Seed 123 — treino | 95,89 s; 6.713 MiB de pico VRAM; loss por época 0,8611 / 0,6371 / 0,5938 / 0,5771 |
+| Seed 123 — validação | FN de relevância direta 7/53 e de suficiência 7/53; no original 4/53 e 1/53. Não passou o gate de falsos negativos |
+| Seed 123 instrumentada | 95,88 s; 160 tentativas do GradScaler, 159 chamadas efetivas ao AdamW, 1 passo omitido; pico VRAM 6.713 MiB. Não prova causa dos falsos negativos |
 
 ## Comparativos
 

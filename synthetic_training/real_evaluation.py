@@ -94,7 +94,11 @@ def run():
     if pending:
         residents = _hub_gpu_residents()
         gpu = _gpu_sample()
-        queue = httpx.get('http://127.0.0.1:8188/queue', timeout=5).json()
+        queue_response = httpx.get('http://127.0.0.1:8188/queue', timeout=5)
+        queue_response.raise_for_status()
+        queue = queue_response.json()
+        if not isinstance(queue, dict) or not {'queue_running', 'queue_pending'} <= queue.keys():
+            raise RuntimeError('cannot verify ComfyUI queue')
         ids = set()
         def collect(value):
             if isinstance(value, str):

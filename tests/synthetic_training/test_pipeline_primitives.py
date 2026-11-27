@@ -23,6 +23,7 @@ from synthetic_training.teacher_labeler import _validated_labels
 from synthetic_training.validate_dataset import validate_file
 from synthetic_training import train_laya
 from synthetic_training.evaluate import classification
+from synthetic_training.replay import mix
 from rag_core.search_pipeline import SearchPipeline
 from rag_core.laya_shadow import LayaShadow, from_environment
 
@@ -147,6 +148,38 @@ def test_cuda_oom_retries_in_fresh_directory_without_cpu_fallback(monkeypatch, t
     assert calls[1][:3] == (1, 16, 512)
     assert calls[1][3] != str(initial)
     assert (initial / 'checkpoint').read_text() == 'preserve'
+
+
+def test_replay_excludes_heldout_documents_and_preserves_provenance():
+    def pair(query, source, ident):
+        state = f'Consulta (pt): {query}\nTrecho: evidence'
+        return ({'state': state}, {'source_path': source, 'candidate_path': source,
+                'query_id': ident, 'query_group_id': ident, 'state_sha256': ident,
+                'dataset_kind': 'synthetic'})
+
+    new = [pair('como configurar GPU?', 'Projects/train.md', 'new')]
+    old = [pair('detalhes do kernel?', 'Projects/old.md', 'old'),
+           pair('outra questão?', 'Projects/test.md', 'blocked')]
+    heldout = [pair('como instalar BGE?', 'Projects/test.md', 'test')]
+    result, report = mix(new, old, heldout, count=2, seed=42)
+    assert report['replayed'] == 1
+    assert result[1][1]['dataset_kind'] == 'synthetic'
+    assert result[1][1]['replay'] is True
+    assert all(m['source_path'] != 'Projects/test.md' for _, m in result)
+
+
+def test_instrumentation_counts_actual_optimizer_and_scaler_calls(monkeypatch):
+    import torch
+    from synthetic_training.instrumented_train import instrument
+    monkeypatch.setattr(torch.optim.AdamW, 'step', torch.optim.AdamW.step)
+    monkeypatch.setattr(torch.amp.GradScaler, 'step', torch.amp.GradScaler.step)
+    counts = instrument()
+    parameter = torch.nn.Parameter(torch.tensor([1.0]))
+    optimizer = torch.optim.AdamW([parameter], lr=0.01)
+    scaler = torch.amp.GradScaler('cuda', enabled=False)
+    parameter.square().sum().backward()
+    scaler.step(optimizer)
+    assert counts == {'optimizer_steps': 1, 'grad_scaler_step_attempts': 1}
 
 
 def test_privacy_redacts_credentials_before_checks():

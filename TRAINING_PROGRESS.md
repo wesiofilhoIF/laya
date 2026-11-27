@@ -2,7 +2,7 @@
 
 ## Fase atual
 
-Treino piloto concluído em CUDA. O dataset possui 500 pares sintéticos (350 treino, 75 validação, 75 teste); a avaliação independente, ONNX e integração ainda estão pendentes. Estado detalhado em `training_state.json`.
+Treino piloto concluído em CUDA e avaliado em dados sintéticos e em 30 consultas reais rotuladas pela professora; ONNX e integração shadow foram testados. A regressão de falsos negativos impede o uso para filtragem e a expansão V1. Estado detalhado em `training_state.json`.
 
 ## Concluído
 
@@ -50,6 +50,13 @@ Treino piloto concluído em CUDA. O dataset possui 500 pares sintéticos (350 tr
 - [x] Aviso do scheduler investigado no código instalado: `GradScaler` pode não chamar o otimizador em gradiente não finito, enquanto o trainer avança o scheduler. O aviso observado indica que o primeiro avanço ocorreu antes de uma chamada efetiva ao otimizador; a quantidade total de passos pulados não foi registrada.
 - [x] Recuperação limitada de CUDA OOM implementada: reduzir micro-batch, ajustar acumulação, depois reduzir max-len, sempre em diretório novo e sem CPU; teste simulado preservou checkpoint. Não houve OOM real neste piloto.
 - [x] Inspeção de validação: nenhum dos 9 falsos negativos de relevância direta estava entre os 7 estados truncados. Nenhum dos 75 estados teve probabilidade de irrelevância >= 0,5; havia apenas 2 rótulos irrelevantes, insuficientes para calibrar filtro.
+- [x] Amostra adicional preparada do SQLite somente leitura: 90 pares, 30 consultas reais, 11 documentos do grupo de teste, com remoção de credenciais e exclusão por similaridade textual >= 0,90 das consultas sintéticas de treino e validação. Rotulagem local Inkling em execução; idioma marcado como indeterminado e sem revisão humana.
+- [x] Rotulagem real concluída e validada: 90 pares/30 consultas; 29 irrelevantes, 42 relacionados, 19 diretamente relevantes. Professora descarregada pelo Hub após conferência da fila ComfyUI.
+- [x] Nos 90 pares reais, o modelo original teve 3/19 falsos negativos em relevância direta e o piloto 11/19; acurácia de relevância 0,2333 e 0,5222, respectivamente. Suficiência teve 1/14 e 3/14 falsos negativos. Rótulos são da professora.
+- [x] Comparados cosseno, BGE registrado, Laya original e Laya piloto apenas nos três trechos rotulados por consulta; relatório em `benchmarks/real-collected-ranking.json`. Esse recorte não mede Recall@5/10 do Qdrant completo.
+- [x] Controle com seed 123 treinado na RTX 4070: 95,89 s e pico de 6.713 MiB. Na validação, 7/53 falsos negativos diretos e 7/53 de suficiência, contra 4/53 e 1/53 no original; não passou o gate.
+- [x] Repetição instrumentada da seed 123 para investigar scheduler: 160 tentativas do GradScaler, 159 chamadas efetivas ao AdamW, 1 passo pulado; 95,88 s e pico 6.713 MiB. Não foi estabelecida relação causal com a regressão de falsos negativos.
+- [x] Implementado replay determinístico em `synthetic_training/replay.py`, excluindo documentos e consultas de conjuntos reservados e preservando proveniência; teste offline de isolamento passou. Ainda falta aplicá-lo em um ciclo incremental validado.
 
 ## Pendências imediatas
 
@@ -59,7 +66,8 @@ Treino piloto concluído em CUDA. O dataset possui 500 pares sintéticos (350 tr
 - [x] Treinar piloto na RTX 4070 e medir recursos.
 - [x] Avaliar piloto e modelo original por classe; exportar ONNX e testar FP32/INT8 e configurações de CPU.
 - [ ] Investigar causas dos falsos negativos e possível instabilidade de FP16; ampliar avaliação humana e estabelecer baselines Qdrant/BGE completos antes de V1.
-- [ ] Avaliar consultas reais independentes, criar replay incremental e testar recuperação de CUDA OOM sob falha real controlada quando viável.
+- [ ] Aplicar replay em um ciclo incremental validado e testar recuperação de CUDA OOM sob falha real controlada quando viável.
+- [ ] Avaliar recuperação completa Qdrant/BGE com conjunto independente maior e revisado por humanos, incluindo Recall@5/10.
 
 ## Retomada
 
@@ -70,4 +78,4 @@ Treino piloto concluído em CUDA. O dataset possui 500 pares sintéticos (350 tr
 
 ## Próximo passo exato
 
-Investigar regressão dos falsos negativos no conjunto de validação e FP16, usando novas amostras e seeds sem ajustar no teste; avaliar consultas reais independentes e baselines Qdrant/BGE. A integração shadow continua desligada. Para teste explícito: `.venv/bin/python -m synthetic_training.shadow_server --model models/laya/pilot --onnx models/laya/pilot/laya.onnx --threads 8 --port 18765`; habilitar apenas shadow com `LAYA_SHADOW=1` no processo do RAG, mediante gestão normal do serviço. Rollback: desabilitar a variável e parar somente o servidor shadow.
+Investigar regressão de falsos negativos e FP16 com novos dados ou seeds, sem ajustar nos conjuntos de teste já medidos; completar baselines Qdrant/BGE e replay. A integração shadow continua desligada. Para teste explícito: `.venv/bin/python -m synthetic_training.shadow_server --model models/laya/pilot --onnx models/laya/pilot/laya.onnx --threads 8 --port 18765`; habilitar apenas shadow com `LAYA_SHADOW=1` no processo do RAG, mediante gestão normal do serviço. Rollback: desabilitar a variável e parar somente o servidor shadow.
