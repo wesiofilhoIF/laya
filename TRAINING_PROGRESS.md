@@ -2,7 +2,7 @@
 
 ## Fase atual
 
-Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 351 rótulos salvos na última amostra, para compor 500 exemplos após deduplicação e split por documento. Nenhum treinamento foi iniciado. A contagem corrente está em `training_state.json`.
+Treino piloto concluído em CUDA. O dataset possui 500 pares sintéticos (350 treino, 75 validação, 75 teste); a avaliação independente, ONNX e integração ainda estão pendentes. Estado detalhado em `training_state.json`.
 
 ## Concluído
 
@@ -37,13 +37,29 @@ Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 351 rótulos s
 - [x] Após interrupção controlada durante chamada ao Hub, 336 rótulos foram preservados e os três checkpoints passaram na verificação de IDs, alinhamento e hashes. Pipeline retomado, agora priorizando teste e validação, com reserva de aproximadamente 10% em cada split.
 - [x] A verificação offline de consulta normalizada por similaridade textual >= 0,90 encontrou zero pares entre splits nas 456 consultas propostas; não substitui auditoria semântica ou revisão humana.
 - [x] `prepare_gpu` verifica a fila do ComfyUI antes de pedir ao Hub a descarga da professora. Testes offline: 12 passaram.
+- [x] Dataset piloto final validado em `datasets/synthetic/pilot-strata_inkling-2-mini-sq-10/final/`: 350/75/75, sem duplicatas exatas ou pares entre documentos de splits diferentes. Todos são rótulos da professora sem revisão humana.
+- [x] Dry-run oficial final: 700 decisões de treino e 150 de validação válidas, sem descartes; previsão de 160 atualizações, 4 épocas.
+- [x] Full fine-tuning CUDA concluído em 101,08 s, checkpoint `models/laya/pilot/`; losses 0,8925 / 0,6360 / 0,5974 / 0,5769. Pico amostrado 6.687 MiB VRAM, 2.851,6 MiB RSS, 72,02 °C, GPU 100%.
+- [x] Na validação separada e rotulada pela professora, acurácia agregada do trainer passou de 0,7133 a 0,8000. O trainer alertou sobre scheduler e calibração com apenas 39 itens score e 31 noul; investigar antes de promover ou expandir.
+- [x] Comparação por classe com mesmo limite de 512 tokens: na validação, falsos negativos de relevância direta subiram de 4/53 para 9/53; no teste separado, de 6/61 para 15/61. Em suficiência, teste passou de 6/61 para 16/61. Rótulos são da professora. Expansão V1 e filtragem ficam bloqueadas pelo critério de falsos negativos até investigação.
+- [x] Exportador oficial Laya v0.5.6 (`309f865eb2373ffaf1b9e375f30496841492d7b0`) produziu ONNX FP32 e INT8. Verificação FP32 passou batches 1–3; INT8 falhou batch 2 por diferença 0,13 versus tolerância 0,10.
+- [x] Validação FP32 ONNX CPU teve a mesma matriz de confusão e contagens de suficiência do PyTorch CUDA; primeiras medições de tempo foram salvas em `benchmarks/pilot-validation-onnx-fp32.json`. Avaliação INT8 CPU em andamento.
+- [x] INT8 avaliado na validação: 15 falsos negativos de relevância direta, contra 9 no FP32. Não aprovado.
+- [x] ONNX FP32 CPU, oito threads e batch 1, em 75 trechos: p50 428,7 ms, p95 548,4 ms, p99 560,7 ms; pico RSS amostrado 2.115 MiB; `CPUExecutionProvider`.
+- [x] Implementada integração shadow desativada por padrão, com fila limitada, timeout, fallback e serviço local ONNX CPU. Teste de integração com consulta fictícia retornou HTTP 200 e resultados de busca idênticos com/sem shadow. Serviço de teste encerrado; produção não reiniciada.
+- [x] Aviso do scheduler investigado no código instalado: `GradScaler` pode não chamar o otimizador em gradiente não finito, enquanto o trainer avança o scheduler. O aviso observado indica que o primeiro avanço ocorreu antes de uma chamada efetiva ao otimizador; a quantidade total de passos pulados não foi registrada.
+- [x] Recuperação limitada de CUDA OOM implementada: reduzir micro-batch, ajustar acumulação, depois reduzir max-len, sempre em diretório novo e sem CPU; teste simulado preservou checkpoint. Não houve OOM real neste piloto.
+- [x] Inspeção de validação: nenhum dos 9 falsos negativos de relevância direta estava entre os 7 estados truncados. Nenhum dos 75 estados teve probabilidade de irrelevância >= 0,5; havia apenas 2 rótulos irrelevantes, insuficientes para calibrar filtro.
 
 ## Pendências imediatas
 
 - [x] Implementar e inicializar cache/checkpoints do pipeline.
-- [ ] Terminar a seleção sobreamostrada, deduplicar, validar e gravar 500 pares sintéticos em splits por grupos.
-- [ ] Preparar uv, validar CLI/dependências e dry-run.
-- [ ] Treinar piloto na RTX 4070 e medir recursos.
+- [x] Gerar, validar e gravar 500 pares sintéticos em splits por grupos.
+- [x] Preparar uv, validar CLI/dependências e dry-run.
+- [x] Treinar piloto na RTX 4070 e medir recursos.
+- [x] Avaliar piloto e modelo original por classe; exportar ONNX e testar FP32/INT8 e configurações de CPU.
+- [ ] Investigar causas dos falsos negativos e possível instabilidade de FP16; ampliar avaliação humana e estabelecer baselines Qdrant/BGE completos antes de V1.
+- [ ] Avaliar consultas reais independentes, criar replay incremental e testar recuperação de CUDA OOM sob falha real controlada quando viável.
 
 ## Retomada
 
@@ -54,4 +70,4 @@ Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 351 rótulos s
 
 ## Próximo passo exato
 
-Monitorar a sessão ativa do pipeline (session id 62440) e `training_state.json`; após rotulagem, validar os splits e executar o dry-run oficial de `laya-train`. Se interrompido, retomar com `.venv/bin/python -m synthetic_training.pipeline --target-pairs 500 --teacher strata/inkling-2-mini-sq-10`.
+Investigar regressão dos falsos negativos no conjunto de validação e FP16, usando novas amostras e seeds sem ajustar no teste; avaliar consultas reais independentes e baselines Qdrant/BGE. A integração shadow continua desligada. Para teste explícito: `.venv/bin/python -m synthetic_training.shadow_server --model models/laya/pilot --onnx models/laya/pilot/laya.onnx --threads 8 --port 18765`; habilitar apenas shadow com `LAYA_SHADOW=1` no processo do RAG, mediante gestão normal do serviço. Rollback: desabilitar a variável e parar somente o servidor shadow.

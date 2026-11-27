@@ -44,9 +44,9 @@ def validate_file(path: Path) -> dict:
                 counts[f"sufficient_{str(parsed.expected['sufficient']).lower()}"] += 1
             else:
                 rel = parsed.gold["relevance"]["probabilities"]
-                counts[f"relevance_argmax_{max(rel, key=rel.get)}"] += 1
+                counts[f"relevance_argmax_{max(rel, key=lambda k: (rel[k], k))}"] += 1
                 suff = parsed.gold["sufficient"]["probabilities"]
-                counts[f"sufficient_argmax_{max(suff, key=suff.get)}"] += 1
+                counts[f"sufficient_argmax_{max(suff, key=lambda k: (suff[k], k))}"] += 1
         except (json.JSONDecodeError, ValueError, ValidationError, TypeError, KeyError) as exc:
             errors.append({"line": line_num, "error": str(exc)[:300]})
             if len(errors) >= 25:

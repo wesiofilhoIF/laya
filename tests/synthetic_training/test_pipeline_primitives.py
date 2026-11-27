@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 import pytest
+from types import SimpleNamespace
 from unittest.mock import Mock
 from pathlib import Path
 
@@ -21,6 +22,9 @@ from synthetic_training.schemas import LabelBatch
 from synthetic_training.teacher_labeler import _validated_labels
 from synthetic_training.validate_dataset import validate_file
 from synthetic_training import train_laya
+from synthetic_training.evaluate import classification
+from rag_core.search_pipeline import SearchPipeline
+from rag_core.laya_shadow import LayaShadow, from_environment
 
 
 def _example():
@@ -82,6 +86,67 @@ def test_gpu_preparation_refuses_unload_with_comfy_work(monkeypatch):
     with pytest.raises(RuntimeError, match="ComfyUI"):
         train_laya.prepare_gpu("strata/teacher")
     unload.assert_not_called()
+
+
+def test_classification_counts_direct_and_sufficiency_false_negatives():
+    rows = [{"expected": {"relevance": 2, "sufficient": True}},
+            {"expected": {"relevance": 0, "sufficient": False}}]
+    predictions = [{"answers": {"relevance": {"probabilities": {"0": 0.1, "1": 0.8, "2": 0.1}},
+                                 "sufficient": {"noul": 0.2}}},
+                   {"answers": {"relevance": {"probabilities": {"0": 0.9, "1": 0.05, "2": 0.05}},
+                                 "sufficient": {"noul": 0.1}}}]
+    metrics = classification(rows, predictions)
+    assert metrics['direct_positive_false_negatives'] == 1
+    assert metrics['sufficiency']['fn'] == 1
+    assert metrics['sufficiency']['tn'] == 1
+
+
+def test_shadow_disabled_by_default_and_search_falls_back_on_error(monkeypatch):
+    monkeypatch.delenv('LAYA_SHADOW', raising=False)
+    assert from_environment() is None
+    embedder = Mock()
+    embedder.embed.return_value = [1.0]
+    store = Mock()
+    store.search.return_value = [{'text': 'evidence', 'path': 'Projects/a.md', 'score': 0.8}]
+    reranker = Mock()
+    reranker.rank.return_value = [{'text': 'evidence', 'path': 'Projects/a.md', 'score': 0.8, 'rerank_score': 0.9}]
+    shadow = Mock()
+    shadow.submit.side_effect = RuntimeError('offline')
+    result = SearchPipeline(embedder, store, reranker, laya_shadow=shadow).search_knowledge('question')
+    assert result['count'] == 1
+    assert result['results'][0]['path'] == 'Projects/a.md'
+    assert 'error' not in result
+
+
+def test_shadow_rejects_non_loopback_or_url_userinfo():
+    with pytest.raises(ValueError):
+        LayaShadow(url='http://127.0.0.1:1234@external.example/score')
+    with pytest.raises(ValueError):
+        LayaShadow(url='http://external.example:1234/score')
+
+
+def test_cuda_oom_retries_in_fresh_directory_without_cpu_fallback(monkeypatch, tmp_path):
+    monkeypatch.setattr(train_laya, 'SETTINGS', SimpleNamespace(benchmark_root=tmp_path))
+    initial = tmp_path / 'model'
+    initial.mkdir()
+    (initial / 'checkpoint').write_text('preserve')
+    calls = []
+
+    def fake_training(args):
+        calls.append((args.micro_batch, args.grad_accum, args.max_len, args.out))
+        if len(calls) == 1:
+            (tmp_path / f'training-{args.run_name}.log').write_text('CUDA out of memory')
+            raise RuntimeError('trainer failed')
+        return {'device': 'cuda'}
+
+    monkeypatch.setattr(train_laya, 'run_training', fake_training)
+    args = SimpleNamespace(out=str(initial), run_name='pilot', oom_retries=2, dry_run=False,
+                           micro_batch=2, grad_accum=8, max_len=512)
+    result = train_laya.run_with_oom_recovery(args)
+    assert result['device'] == 'cuda'
+    assert calls[1][:3] == (1, 16, 512)
+    assert calls[1][3] != str(initial)
+    assert (initial / 'checkpoint').read_text() == 'preserve'
 
 
 def test_privacy_redacts_credentials_before_checks():

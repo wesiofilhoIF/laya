@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -249,6 +250,43 @@ def run_training(args) -> dict:
     return result
 
 
+def run_with_oom_recovery(args):
+    """Retry CUDA OOM in fresh directories; keep failed outputs and checkpoints."""
+    current = argparse.Namespace(**vars(args))
+    root_out, root_name = Path(args.out), args.run_name
+    for attempt in range(args.oom_retries + 1):
+        log_path = SETTINGS.benchmark_root / f"training-{current.run_name}.log"
+        start = log_path.stat().st_size if log_path.exists() else 0
+        try:
+            return run_training(current)
+        except RuntimeError:
+            if current.dry_run or attempt == args.oom_retries or not log_path.exists():
+                raise
+            with log_path.open('rb') as log:
+                log.seek(start)
+                output = log.read().decode('utf-8', errors='replace')
+            if not re.search(r'(CUDA out of memory|(?:torch\.)?(?:cuda\.)?OutOfMemoryError)', output, re.IGNORECASE):
+                raise
+            if current.micro_batch > 1:
+                previous = current.micro_batch
+                current.micro_batch = max(1, previous // 2)
+                current.grad_accum = math.ceil(current.grad_accum * previous / current.micro_batch)
+            elif current.max_len > 384:
+                current.max_len = 384
+            else:
+                raise
+            suffix = attempt + 1
+            candidate = root_out.with_name(f'{root_out.name}-oom-retry-{suffix}')
+            while candidate.exists():
+                suffix += 1
+                candidate = root_out.with_name(f'{root_out.name}-oom-retry-{suffix}')
+            current.out = str(candidate)
+            current.run_name = f'{root_name}-oom-retry-{suffix}'
+            print(f'CUDA OOM: retrying from base in {candidate}; micro_batch={current.micro_batch}, '
+                  f'grad_accum={current.grad_accum}, max_len={current.max_len}', flush=True)
+    raise RuntimeError('CUDA OOM recovery exhausted')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the official laya-train CLI with CUDA telemetry and safety gates.")
     parser.add_argument("--data", required=True)
@@ -263,8 +301,9 @@ def main(argv=None):
     parser.add_argument("--loss", choices=("soft-ce", "rlcd"), default="soft-ce")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--oom-retries", type=int, choices=(0, 1, 2), default=2)
     args = parser.parse_args(argv)
-    print(json.dumps(run_training(args), ensure_ascii=False, indent=2))
+    print(json.dumps(run_with_oom_recovery(args), ensure_ascii=False, indent=2))
     return 0
 
 
