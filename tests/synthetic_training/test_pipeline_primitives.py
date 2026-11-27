@@ -24,6 +24,7 @@ from synthetic_training.validate_dataset import validate_file
 from synthetic_training import train_laya
 from synthetic_training.evaluate import classification
 from synthetic_training.replay import mix
+from synthetic_training.evaluate_retrieval_pool import evaluate as evaluate_retrieval_pool
 from rag_core.search_pipeline import SearchPipeline
 from rag_core.laya_shadow import LayaShadow, from_environment
 
@@ -180,6 +181,20 @@ def test_instrumentation_counts_actual_optimizer_and_scaler_calls(monkeypatch):
     parameter.square().sum().backward()
     scaler.step(optimizer)
     assert counts == {'optimizer_steps': 1, 'grad_scaler_step_attempts': 1}
+
+
+def test_pooled_ranking_metrics_include_retrieved_but_missed_positive(tmp_path):
+    rows = [{'candidate_id': str(i), 'query_id': 'q1', 'retrieval_rank': i,
+             'bge_rank': 12-i, 'document_split': 'test'} for i in range(1, 12)]
+    pred = [{'candidate_id': str(i), 'expected': {'relevance': 2 if i == 11 else 0},
+             'relevance_probabilities': {'0': 0.0, '1': 0.0, '2': 1.0 if i == 11 else 0.0}}
+            for i in range(1, 12)]
+    paths = [tmp_path / n for n in ('manifest', 'base', 'pilot')]
+    for path, data in zip(paths, (rows, pred, pred)):
+        path.write_text(''.join(json.dumps(item) + '\n' for item in data))
+    report = evaluate_retrieval_pool(*paths)
+    assert report['metrics']['qdrant']['pooled_recall_at_10'] == 0
+    assert report['metrics']['qdrant_bge']['pooled_recall_at_10'] == 1
 
 
 def test_privacy_redacts_credentials_before_checks():

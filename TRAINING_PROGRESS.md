@@ -2,7 +2,7 @@
 
 ## Fase atual
 
-Treino piloto concluído em CUDA e avaliado em dados sintéticos e em 30 consultas reais rotuladas pela professora; ONNX e integração shadow foram testados. A regressão de falsos negativos impede o uso para filtragem e a expansão V1. Estado detalhado em `training_state.json`.
+Treino piloto concluído e avaliado; ONNX e integração shadow testados. O Inkling está rotulando um pool exploratório de recuperação para dez consultas reais. A regressão de falsos negativos impede filtragem e expansão V1. Estado detalhado em `training_state.json`.
 
 ## Concluído
 
@@ -57,6 +57,8 @@ Treino piloto concluído em CUDA e avaliado em dados sintéticos e em 30 consult
 - [x] Controle com seed 123 treinado na RTX 4070: 95,89 s e pico de 6.713 MiB. Na validação, 7/53 falsos negativos diretos e 7/53 de suficiência, contra 4/53 e 1/53 no original; não passou o gate.
 - [x] Repetição instrumentada da seed 123 para investigar scheduler: 160 tentativas do GradScaler, 159 chamadas efetivas ao AdamW, 1 passo pulado; 95,88 s e pico 6.713 MiB. Não foi estabelecida relação causal com a regressão de falsos negativos.
 - [x] Implementado replay determinístico em `synthetic_training/replay.py`, excluindo documentos e consultas de conjuntos reservados e preservando proveniência; teste offline de isolamento passou. Ainda falta aplicá-lo em um ciclo incremental validado.
+- [x] Simulada uma regra conservadora fixada na validação: descartar somente probabilidade de suficiência <0,20 em estados não truncados. Validação: 5/75 descartados, 0 respostas diretas perdidas; teste sintético: 13/75 descartados, 7 respostas diretas perdidas; amostra real: 18/90 descartados, nenhuma resposta direta perdida. Rótulos da professora; regra reprovada e não ativada.
+- [x] Recuperados Qdrant top 30 e BGE para dez consultas reais e criada união top 10 de cada: 153 pares. A busca é exploratória com 120 trechos de documentos do grupo de treino, 14 de validação e 19 de teste; não é avaliação independente por documento. Rotulagem Inkling em andamento; recuperar progresso de `datasets/evaluation/retrieval-exploratory-v1/`.
 
 ## Pendências imediatas
 
@@ -78,4 +80,4 @@ Treino piloto concluído em CUDA e avaliado em dados sintéticos e em 30 consult
 
 ## Próximo passo exato
 
-Investigar regressão de falsos negativos e FP16 com novos dados ou seeds, sem ajustar nos conjuntos de teste já medidos; completar baselines Qdrant/BGE e replay. A integração shadow continua desligada. Para teste explícito: `.venv/bin/python -m synthetic_training.shadow_server --model models/laya/pilot --onnx models/laya/pilot/laya.onnx --threads 8 --port 18765`; habilitar apenas shadow com `LAYA_SHADOW=1` no processo do RAG, mediante gestão normal do serviço. Rollback: desabilitar a variável e parar somente o servidor shadow.
+Monitorar sessão 39799 ou retomar `.venv/bin/python -m synthetic_training.retrieval_exploratory`; ao concluir, validar rótulos, descarregar Inkling via Hub e avaliar Qdrant/BGE/Laya no pool com `synthetic_training.evaluate_retrieval_pool`. A análise é exploratória, com sobreposição de documentos, e não autoriza promoção. Investigar regressão sem ajustar nos testes e aplicar replay em ciclo futuro. A integração shadow continua desligada. Para teste explícito: `.venv/bin/python -m synthetic_training.shadow_server --model models/laya/pilot --onnx models/laya/pilot/laya.onnx --threads 8 --port 18765`; rollback: desabilitar `LAYA_SHADOW` e parar somente o servidor shadow.

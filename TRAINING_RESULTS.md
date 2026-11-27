@@ -19,7 +19,7 @@
 | Coletor (reconsulta antes de gerar dados) | 4.677 consultas, 17.266 chunks, 1 feedback positivo, 2 chunks rotulados; `ready_for_training=false` |
 | Laya trainer | 0.5.6; opções conferidas na CLI instalada |
 | Ambiente uv | Python 3.12.15, PyTorch 2.15.0+cu132, CUDA 13.2, Transformers 5.24.1, Pydantic 2.14.4, httpx 0.29.0 |
-| Testes unitários offline | 18 passaram no ambiente isolado |
+| Testes unitários offline | 19 passaram no ambiente isolado |
 | Smoke test Qdrant | 5 candidatos recuperados; coletor de produção não tocado |
 | Professor Inkling | 3/3 controles; 22,782 s com carga fria; 1.661 tokens de prompt + 392 de conclusão |
 | Professor Ornith | 2/3 controles; hardware diferente recebeu relevância 2 e suficiência falsa |
@@ -63,6 +63,7 @@
 | Seed 123 — treino | 95,89 s; 6.713 MiB de pico VRAM; loss por época 0,8611 / 0,6371 / 0,5938 / 0,5771 |
 | Seed 123 — validação | FN de relevância direta 7/53 e de suficiência 7/53; no original 4/53 e 1/53. Não passou o gate de falsos negativos |
 | Seed 123 instrumentada | 95,88 s; 160 tentativas do GradScaler, 159 chamadas efetivas ao AdamW, 1 passo omitido; pico VRAM 6.713 MiB. Não prova causa dos falsos negativos |
+| Regra fixa de descarte experimental | Suficiência <0,20 e sem truncamento, selecionada apenas na validação. Validação: 5/75 descartados, 0 respostas diretas perdidas; teste sintético: 13/75, 7 respostas diretas perdidas; consultas reais: 18/90, 0 respostas diretas perdidas. Referência da professora, regra não aprovada |
 
 ## Comparativos
 
