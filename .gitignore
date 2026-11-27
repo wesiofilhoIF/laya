@@ -7,6 +7,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .firecrawl/
+*.egg-info/
 datasets/**
 !datasets/.gitkeep
 models/**
