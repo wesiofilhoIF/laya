@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-27T23:30:39.593882+00:00",
+  "updated_at": "2026-11-27T23:43:47.831013+00:00",
   "status": "needs_attention",
-  "phase": "pilot_evaluation",
+  "phase": "exploratory_retrieval_ready",
   "completed_phases": [
     "environment_audit",
     "local_qdrant_smoke",
@@ -82,7 +82,7 @@
     "models": "models/laya/",
     "benchmarks": "benchmarks/"
   },
-  "next_step": "Investigate false negatives using new data/validation; complete full Qdrant/BGE evaluation, apply replay in a validated incremental cycle, and keep production filtering disabled.",
+  "next_step": "Run base and pilot predictions on exploratory pool; evaluate pooled ranking with overlap caveat. Do not tune on test or promote.",
   "documents_loaded": 152,
   "query_documents_processed": 152,
   "query_records": 456,
@@ -103,5 +103,6 @@
     "shadow_default": "off",
     "shadow_integration_smoke": "passed"
   },
-  "real_evaluation_labeled": 90
+  "real_evaluation_labeled": 90,
+  "exploratory_retrieval_labels": 153
 }

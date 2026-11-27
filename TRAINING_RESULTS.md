@@ -64,6 +64,7 @@
 | Seed 123 — validação | FN de relevância direta 7/53 e de suficiência 7/53; no original 4/53 e 1/53. Não passou o gate de falsos negativos |
 | Seed 123 instrumentada | 95,88 s; 160 tentativas do GradScaler, 159 chamadas efetivas ao AdamW, 1 passo omitido; pico VRAM 6.713 MiB. Não prova causa dos falsos negativos |
 | Regra fixa de descarte experimental | Suficiência <0,20 e sem truncamento, selecionada apenas na validação. Validação: 5/75 descartados, 0 respostas diretas perdidas; teste sintético: 13/75, 7 respostas diretas perdidas; consultas reais: 18/90, 0 respostas diretas perdidas. Referência da professora, regra não aprovada |
+| Pool exploratório Qdrant/BGE | 153 pares rotulados em 10 consultas; 38 classe 0, 72 classe 1, 43 classe 2; 120 trechos de documentos do grupo de treino, 14 de validação e 19 de teste; predições e ranking pendentes |
 
 ## Comparativos
 
