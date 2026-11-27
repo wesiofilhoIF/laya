@@ -2,7 +2,7 @@
 
 ## Fase atual
 
-Treino piloto concluído e avaliado; ONNX e integração shadow testados. O pool exploratório de dez consultas reais foi rotulado e validado, e aguarda predições e métricas. A regressão de falsos negativos impede filtragem e expansão V1. Estado detalhado em `training_state.json`.
+Treino piloto concluído e avaliado; ONNX e integração shadow testados. O pool exploratório de dez consultas reais foi rotulado, validado e comparado entre modelos; a regressão de falsos negativos impede filtragem e expansão V1. Estado detalhado em `training_state.json`.
 
 ## Concluído
 
@@ -59,6 +59,7 @@ Treino piloto concluído e avaliado; ONNX e integração shadow testados. O pool
 - [x] Implementado replay determinístico em `synthetic_training/replay.py`, excluindo documentos e consultas de conjuntos reservados e preservando proveniência; teste offline de isolamento passou. Ainda falta aplicá-lo em um ciclo incremental validado.
 - [x] Simulada uma regra conservadora fixada na validação: descartar somente probabilidade de suficiência <0,20 em estados não truncados. Validação: 5/75 descartados, 0 respostas diretas perdidas; teste sintético: 13/75 descartados, 7 respostas diretas perdidas; amostra real: 18/90 descartados, nenhuma resposta direta perdida. Rótulos da professora; regra reprovada e não ativada.
 - [x] Recuperados Qdrant top 30 e BGE para dez consultas reais e criada união top 10 de cada: 153 pares. A busca é exploratória com 120 trechos de documentos do grupo de treino, 14 de validação e 19 de teste; não é avaliação independente por documento. Os 153 rótulos Inkling foram salvos e validados, hashes conferem; professora descarregada, GPU em 237 MiB e 0% após descarga.
+- [x] Predições CUDA e ranking no pool exploratório: base e piloto sobre 153 pares (`benchmarks/retrieval-base.json`, `benchmarks/retrieval-pilot.json` e predições); `evaluate_retrieval_pool` em `benchmarks/retrieval-exploratory-ranking.json`. FN de relevância direta 6/43 no base e 24/43 no piloto; o piloto não superou o BGE em recall/nDCG do pool e não foi promovido. Análise exploratória: 120/153 trechos vêm do grupo de treino.
 
 ## Pendências imediatas
 
@@ -80,4 +81,4 @@ Treino piloto concluído e avaliado; ONNX e integração shadow testados. O pool
 
 ## Próximo passo exato
 
-Executar predições dos modelos `multilingual` e `./models/laya/pilot` sobre `datasets/evaluation/retrieval-exploratory-v1/expected.jsonl` e `manifest.jsonl` usando `synthetic_training.evaluate` com `--device cuda --batch-size 4 --max-len 512` e arquivos distintos de `--out` e `--predictions-out` em `benchmarks/`. Depois executar `synthetic_training.evaluate_retrieval_pool` sobre os dois arquivos de predições. A análise é exploratória, com sobreposição de documentos, e não autoriza promoção. Detalhes e comandos para outro harness constam na nota do RAG `Projects/Laya — Treinamento Sintético Local.md`.
+Não promover modelo nem limiar. Próxima etapa: montar avaliação independente em documentos reservados e consultas reais com revisão humana, medir Recall@5/10 do Qdrant completo e do BGE, e investigar a regressão de falsos negativos antes de considerar V1 ou filtragem. O pool exploratório contaminado não serve para ajuste.

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-27T23:43:47.831013+00:00",
+  "updated_at": "2026-11-27T23:46:51.390753Z",
   "status": "needs_attention",
-  "phase": "exploratory_retrieval_ready",
+  "phase": "exploratory_ranking_evaluated",
   "completed_phases": [
     "environment_audit",
     "local_qdrant_smoke",
@@ -12,7 +12,8 @@
     "query_generation_checkpoint",
     "rag_audit",
     "teacher_evaluation",
-    "uv_environment"
+    "uv_environment",
+    "exploratory_retrieval_evaluation"
   ],
   "blocked_on": null,
   "collector": {
@@ -82,7 +83,7 @@
     "models": "models/laya/",
     "benchmarks": "benchmarks/"
   },
-  "next_step": "Run base and pilot predictions on exploratory pool; evaluate pooled ranking with overlap caveat. Do not tune on test or promote.",
+  "next_step": "Do not promote or tune thresholds. Run an independent evaluation on held-out documents and real queries with human review; measure full Qdrant/BGE Recall@5/10 and investigate direct-relevance false negatives before considering V1 or filtering.",
   "documents_loaded": 152,
   "query_documents_processed": 152,
   "query_records": 456,
@@ -101,7 +102,15 @@
     "onnx_fp32_export_verified": true,
     "onnx_int8_export_verified": false,
     "shadow_default": "off",
-    "shadow_integration_smoke": "passed"
+    "shadow_integration_smoke": "passed",
+    "exploratory_pool_queries": 10,
+    "exploratory_pool_candidates": 153,
+    "exploratory_relevance_fn_base": 6,
+    "exploratory_relevance_fn_pilot": 24,
+    "exploratory_direct_positive": 43,
+    "exploratory_pooled_recall_at_5_bge": 0.6429,
+    "exploratory_pooled_recall_at_5_bge_pilot": 0.5729,
+    "exploratory_ranking_promoted": false
   },
   "real_evaluation_labeled": 90,
   "exploratory_retrieval_labels": 153

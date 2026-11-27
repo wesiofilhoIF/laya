@@ -64,7 +64,10 @@
 | Seed 123 — validação | FN de relevância direta 7/53 e de suficiência 7/53; no original 4/53 e 1/53. Não passou o gate de falsos negativos |
 | Seed 123 instrumentada | 95,88 s; 160 tentativas do GradScaler, 159 chamadas efetivas ao AdamW, 1 passo omitido; pico VRAM 6.713 MiB. Não prova causa dos falsos negativos |
 | Regra fixa de descarte experimental | Suficiência <0,20 e sem truncamento, selecionada apenas na validação. Validação: 5/75 descartados, 0 respostas diretas perdidas; teste sintético: 13/75, 7 respostas diretas perdidas; consultas reais: 18/90, 0 respostas diretas perdidas. Referência da professora, regra não aprovada |
-| Pool exploratório Qdrant/BGE | 153 pares rotulados em 10 consultas; 38 classe 0, 72 classe 1, 43 classe 2; 120 trechos de documentos do grupo de treino, 14 de validação e 19 de teste; predições e ranking pendentes |
+| Pool exploratório Qdrant/BGE | 153 pares rotulados em 10 consultas; 38 classe 0, 72 classe 1, 43 classe 2; 120 trechos de documentos do grupo de treino, 14 de validação e 19 de teste |
+| Predições no pool exploratório (CUDA, batch 4, 512 tokens) | Base: acurácia de relevância 0,2941, FN direto 6/43, suficiência TP 36/FP 107/TN 10. Piloto: acurácia 0,4706, FN direto 24/43, suficiência TP 19/FN 17/FP 28/TN 89. 34 estados truncados em ambos. Rótulos da professora, sem revisão humana |
+| Ranking no pool julgado (10 consultas, 8 com resposta direta) | Qdrant: P@5 0,3400, recall@5 0,4055, MRR 0,7431, nDCG@10 0,6531. BGE: 0,4800 / 0,6429 / 0,6917 / 0,8291. Qdrant+piloto: 0,3800 / 0,4680 / 0,7708 / 0,6503. BGE+piloto: 0,4200 / 0,5729 / 0,7708 / 0,8196. Recall é relativo à união julgada dos top 10, não ao corpus |
+| Interpretação do pool | Piloto melhora MRR sobre o BGE, mas piora FN de relevância direta e não melhora recall@10 (0,6414 nos variantes Qdrant); BGE+piloto fica abaixo do BGE sozinho em P@5, recall@5 e nDCG@10. Nenhuma promoção ou ajuste de limiar autorizado |
 
 ## Comparativos
 
