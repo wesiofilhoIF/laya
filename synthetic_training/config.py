@@ -26,7 +26,9 @@ class Settings(BaseModel):
     max_retries: int = 2
     teacher_timeout_s: float = 180.0
     generation_batch_size: int = 3
-    label_batch_size: int = 6
+    # Inkling's JSON response for six cases approached the 1k-token output cap
+    # and the Hub returned 502 on the next batch. Three cases leave headroom.
+    label_batch_size: int = 3
     max_candidates_per_query: int = 6
     retrieve_limit: int = 30
     target_pairs: int = 500

@@ -132,15 +132,33 @@ def run(target_pairs: int = 500, teacher_id: str | None = None, max_documents: i
     raw_gold_path = run_dir / "gold.jsonl"
     raw_expected_path = run_dir / "expected.jsonl"
     manifest = _read_jsonl(raw_manifest_path) if resume else []
+    raw_gold = _read_jsonl(raw_gold_path) if resume else []
+    raw_expected = _read_jsonl(raw_expected_path) if resume else []
+    if not (len(manifest) == len(raw_gold) == len(raw_expected)):
+        raise RuntimeError("label checkpoints have different lengths; preserve and reconcile before resuming")
+    if len({row["candidate_id"] for row in manifest}) != len(manifest):
+        raise RuntimeError("label manifest contains duplicate candidate IDs; preserve and reconcile before resuming")
     existing = {row["candidate_id"] for row in manifest}
-    gold_by_id = {row["candidate_id"]: example for row, example in zip(manifest, _read_jsonl(raw_gold_path))}
-    expected_by_id = {row["candidate_id"]: example for row, example in zip(manifest, _read_jsonl(raw_expected_path))}
+    gold_by_id = {row["candidate_id"]: example for row, example in zip(manifest, raw_gold)}
+    expected_by_id = {row["candidate_id"]: example for row, example in zip(manifest, raw_expected)}
     pending = [item for item in selected if item["candidate_id"] not in existing]
     for offset in range(0, len(pending), SETTINGS.label_batch_size):
         batch = pending[offset:offset + SETTINGS.label_batch_size]
         gold, batch_manifest = label_candidates(batch, teacher, batch_size=SETTINGS.label_batch_size, soft=True)
         # Use identical candidate ordering from the labeler and its manifest; only valid responses are appended.
-        expected, _ = label_candidates(batch, teacher, batch_size=SETTINGS.label_batch_size, soft=False)
+        # Derive the hard representation from the exact validated soft labels.
+        # A second teacher call could return a different or incomplete batch.
+        expected = []
+        for row, example in zip(batch_manifest, gold):
+            relevance = row["relevance_probabilities"]
+            sufficient = row["sufficient_probabilities"]
+            expected.append({
+                "state": example["state"], "questions": example["questions"],
+                "expected": {
+                    "relevance": int(max(relevance, key=lambda k: (relevance[k], k))),
+                    "sufficient": max(sufficient, key=lambda k: (sufficient[k], k)) == "true",
+                },
+            })
         for row, gold_item, expected_item in zip(batch_manifest, gold, expected):
             existing.add(row["candidate_id"])
             manifest.append(row)

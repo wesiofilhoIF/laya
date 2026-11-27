@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import datetime, timezone
 
 from .privacy import redact_sensitive
@@ -12,6 +13,25 @@ SYSTEM = """Você é um avaliador rigoroso de recuperação RAG. Julgue apenas o
 RELEVANCE_INSTRUCTIONS = "Avalie quanto o trecho, com o título, área e tags mostrados no estado, responde à consulta. Não use similaridade lexical como evidência."
 SUFFICIENT_INSTRUCTIONS = "O trecho e os metadados incluídos no estado contêm evidência suficiente para responder corretamente à consulta sem buscar outro documento?"
 CRITERIA = ["Irrelevante para a consulta", "Relacionado, mas insuficiente ou incompleto", "Responde diretamente com evidência explícita"]
+logger = logging.getLogger(__name__)
+
+
+def _validated_labels(batch: list[dict], teacher: HubTeacher):
+    """Retry invalid batches as smaller requests without inventing labels."""
+    try:
+        parsed = teacher.complete_validated("label_candidates", SYSTEM, _label_prompt(batch), LabelBatch, max_tokens=600)
+        labels = {label.candidate_id: label for label in parsed.labels}
+        expected = {item["candidate_id"] for item in batch}
+        if set(labels) != expected or len(parsed.labels) != len(batch):
+            raise ValueError("teacher omitted, duplicated, or changed candidate IDs")
+        return labels
+    except (RuntimeError, ValueError) as exc:
+        if len(batch) == 1:
+            logger.warning("Skipping invalid teacher response for candidate %s: %s", batch[0]["candidate_id"], type(exc).__name__)
+            return {}
+        mid = len(batch) // 2
+        logger.warning("Retrying invalid teacher batch as smaller batches: %s", type(exc).__name__)
+        return {**_validated_labels(batch[:mid], teacher), **_validated_labels(batch[mid:], teacher)}
 
 
 def make_state(item: dict) -> str:
@@ -62,6 +82,7 @@ def _label_prompt(batch: list[dict]) -> str:
         "2 = o conteúdo do estado responde diretamente. `sufficient` mede se este estado sozinho basta para uma resposta correta. "
         "Se houver conflito ou detalhe essencial ausente, prefira 1 e sufficient=false; um documento parecido de outra versão não vira positivo. "
         "As probabilidades devem somar 1. Use confiança baixa com distribuição mais espalhada quando ambíguo. "
+        "Mantenha `rationale` em até 12 palavras, citando a evidência ou ausência decisiva. "
         "Retorne exatamente {\"labels\":[{\"candidate_id\":\"...\",\"relevance\":{\"relevance\":{\"0\":0.0,\"1\":0.0,\"2\":1.0},\"sufficient\":{\"false\":0.0,\"true\":1.0},\"rationale\":\"...\"}}]}. "
         "Não omita IDs.\n\n" + json.dumps({"cases": cases}, ensure_ascii=False)
     )
@@ -72,9 +93,7 @@ def label_candidates(candidates: list[dict], teacher: HubTeacher, batch_size: in
     manifest: list[dict] = []
     for offset in range(0, len(candidates), batch_size):
         batch = candidates[offset:offset + batch_size]
-        prompt = _label_prompt(batch)
-        parsed = teacher.complete_validated("label_candidates", SYSTEM, prompt, LabelBatch, max_tokens=1000)
-        labels = {label.candidate_id: label for label in parsed.labels}
+        labels = _validated_labels(batch, teacher)
         for item in batch:
             label = labels.get(item["candidate_id"])
             if label is None:

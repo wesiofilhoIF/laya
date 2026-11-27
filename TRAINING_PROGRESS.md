@@ -2,7 +2,7 @@
 
 ## Fase atual
 
-Geração do piloto de 500 pares com `strata/inkling-2-mini-sq-10`. Nenhum treinamento foi iniciado.
+Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 189 rótulos salvos na última amostra, de uma seleção de 933 candidatos para compor 500 exemplos após deduplicação e split por documento. Nenhum treinamento foi iniciado. A contagem corrente está em `training_state.json`.
 
 ## Concluído
 
@@ -26,11 +26,18 @@ Geração do piloto de 500 pares com `strata/inkling-2-mini-sq-10`. Nenhum trein
 - [x] Geração concluída: 152 documentos, 456 consultas únicas; 229 pt, 152 en, 75 mistas; estilos direct 158, technical 142, typo 63, informal 93.
 - [x] Mineração Qdrant concluída: 2.736 pares candidatos, incluindo trecho-fonte e resultados recuperados; rotulagem em andamento.
 - [x] Primeiro lote de rótulos: 6 exemplos validados via JSON do Strata e salvos nos checkpoints; 10 testes offline passaram após a correção.
+- [x] Diagnóstico do 502: três respostas do lote de seis terminaram no motor Inkling (880–950 tokens), mas o Hub devolveu HTTP 502; um caso isolado foi validado em 3,22 s, 165 tokens.
+- [x] Reduzido o lote de rotulagem de seis para três exemplos e o limite de saída de 1.000 para 600 tokens, com justificativa limitada a 12 palavras.
+- [x] Pipeline retomado dos checkpoints; 60 exemplos estão persistidos e os dois primeiros lotes de três foram aceitos após a mudança.
+- [x] Testes offline após a mudança: 10 passaram; `compileall` concluiu sem erros.
+- [x] Após 165 rótulos, a professora retornou probabilidades que somavam 0,9 e esgotou as tentativas. A resposta foi rejeitada; o lote agora é dividido recursivamente em chamadas menores, descartando casos individuais ainda inválidos, sem inventar rótulos.
+- [x] A representação `expected` é derivada da mesma resposta `gold`; a retomada verifica comprimentos e IDs duplicados dos checkpoints. Um teste offline cobre a divisão do lote e a rejeição individual; 11 testes passaram.
+- [x] Corrigidos parser de temperatura decimal da GPU e localização do executável no ambiente uv para a futura etapa de treino.
 
 ## Pendências imediatas
 
 - [x] Implementar e inicializar cache/checkpoints do pipeline.
-- [ ] Gerar/rotular e validar 500 pares sintéticos e splits por grupos.
+- [ ] Terminar a seleção sobreamostrada, deduplicar, validar e gravar 500 pares sintéticos em splits por grupos.
 - [ ] Preparar uv, validar CLI/dependências e dry-run.
 - [ ] Treinar piloto na RTX 4070 e medir recursos.
 
@@ -43,4 +50,4 @@ Geração do piloto de 500 pares com `strata/inkling-2-mini-sq-10`. Nenhum trein
 
 ## Próximo passo exato
 
-Executar `.venv/bin/python -m synthetic_training.pipeline --target-pairs 500 --teacher strata/inkling-2-mini-sq-10`; acompanhar `training_state.json`, `query_batches.jsonl`, checkpoints de mineração/rotulagem e `benchmarks/teacher-evaluation.json`.
+Monitorar a sessão ativa do pipeline (session id 93931) e `training_state.json`; após rotulagem, validar os splits e executar o dry-run oficial de `laya-train`. Se interrompido, retomar com `.venv/bin/python -m synthetic_training.pipeline --target-pairs 500 --teacher strata/inkling-2-mini-sq-10`.

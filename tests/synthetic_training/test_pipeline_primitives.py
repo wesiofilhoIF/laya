@@ -17,6 +17,7 @@ from synthetic_training.schemas import DocumentQuestions, LayaExample, LabelDist
 from synthetic_training.split_dataset import split_for_document, split_compatible
 from synthetic_training.teacher_client import HubTeacher
 from synthetic_training.schemas import LabelBatch
+from synthetic_training.teacher_labeler import _validated_labels
 from synthetic_training.validate_dataset import validate_file
 
 
@@ -41,6 +42,27 @@ def test_laya_schema_accepts_soft_distributions():
 def test_teacher_distributions_are_checked_and_normalized():
     parsed = LabelDistribution(relevance={"0": 0.1, "1": 0.2, "2": 0.71}, sufficient={"false": 0.3, "true": 0.7}, rationale="Evidence points to class 2.")
     assert abs(sum(parsed.relevance.values()) - 1) < 1e-9
+
+
+def test_invalid_teacher_batch_is_split_and_bad_singleton_is_excluded():
+    class Teacher:
+        def complete_validated(self, purpose, system, prompt, schema, max_tokens):
+            cases = json.loads(prompt.split("\n\n", 1)[1])["cases"]
+            if len(cases) > 1 or cases[0]["candidate_id"] == "candidate-bad":
+                raise RuntimeError("invalid response")
+            return LabelBatch.model_validate({"labels": [{
+                "candidate_id": cases[0]["candidate_id"],
+                "relevance": {"relevance": {"0": 0.1, "1": 0.2, "2": 0.7},
+                              "sufficient": {"false": 0.2, "true": 0.8},
+                              "rationale": "Direct evidence"},
+            }]})
+
+    def case(identifier):
+        return {"candidate_id": identifier, "query": "query", "candidate_title": "title",
+                "candidate_area": "Projects", "candidate_text": "evidence"}
+
+    labels = _validated_labels([case("candidate-good"), case("candidate-bad")], Teacher())
+    assert set(labels) == {"candidate-good"}
 
 
 def test_privacy_redacts_credentials_before_checks():

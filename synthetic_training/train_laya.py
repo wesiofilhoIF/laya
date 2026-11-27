@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import queue
 import threading
@@ -26,7 +27,7 @@ def _gpu_sample() -> dict | None:
             "--format=csv,noheader,nounits",
         ], text=True, timeout=5).strip().splitlines()[0]
         used, total, temp, util, watts = [part.strip() for part in raw.split(",")]
-        return {"vram_used_mib": int(used), "vram_total_mib": int(total), "temperature_c": int(temp), "utilization_pct": int(util), "power_w": float(watts)}
+        return {"vram_used_mib": int(used), "vram_total_mib": int(total), "temperature_c": float(temp), "utilization_pct": int(util), "power_w": float(watts)}
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         return None
 
@@ -100,7 +101,8 @@ def prepare_gpu(teacher_id: str | None = None, min_free_mib: int = 9500) -> dict
 
 
 def _command(data: Path, validation: Path, out: Path, args) -> list[str]:
-    trainer = shutil.which("laya-train")
+    local_trainer = Path(sys.executable).parent / "laya-train"
+    trainer = str(local_trainer) if local_trainer.is_file() else shutil.which("laya-train")
     if not trainer:
         raise RuntimeError("laya-train is not installed in this uv environment")
     help_text = subprocess.check_output([trainer, "--help"], text=True, stderr=subprocess.STDOUT, timeout=15)
@@ -121,7 +123,7 @@ def run_training(args) -> dict:
             raise RuntimeError(f"dataset invalid: {path} ({len(report['errors'])} schema errors)")
     command = _command(data, validation, out, args)
     if args.dry_run:
-        if "--dry-run" not in subprocess.check_output([shutil.which("laya-train"), "--help"], text=True, stderr=subprocess.STDOUT, timeout=15):
+        if "--dry-run" not in subprocess.check_output([command[0], "--help"], text=True, stderr=subprocess.STDOUT, timeout=15):
             raise RuntimeError("installed laya-train does not document --dry-run")
         dry_command = [*command, "--dry-run"]
         completed = subprocess.run(dry_command, capture_output=True, text=True, timeout=300)
