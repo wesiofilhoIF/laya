@@ -85,6 +85,14 @@ def prepare_gpu(teacher_id: str | None = None, min_free_mib: int = 9500) -> dict
                     collect(nested)
         collect(residents)
         if teacher_id and teacher_id in all_ids and all_ids == {teacher_id}:
+            try:
+                comfy = httpx.get("http://127.0.0.1:8188/queue", timeout=5)
+                comfy.raise_for_status()
+                queue_state = comfy.json()
+                if queue_state.get("queue_running") or queue_state.get("queue_pending"):
+                    raise RuntimeError("ComfyUI has active or queued work; refusing to unload GPU models")
+            except httpx.HTTPError as exc:
+                raise RuntimeError("cannot verify ComfyUI queue before Hub GPU unload") from exc
             response = httpx.post(f"{SETTINGS.hub_url.rstrip('/')}/v1/vram/unload", json={}, timeout=45)
             response.raise_for_status()
             time.sleep(3)
@@ -141,6 +149,9 @@ def run_training(args) -> dict:
     started = time.monotonic()
     peak_rss = 0
     epoch_losses = []
+    epoch_end_times = []
+    train_items = None
+    planned_updates = None
     last_checkpoint = None
     with log_path.open("a", encoding="utf-8") as log:
         log.write(f"\n[{datetime.now(timezone.utc).isoformat()}] COMMAND {json.dumps(command)}\n")
@@ -179,9 +190,16 @@ def run_training(args) -> dict:
                 elif line:
                     log.write(line)
                     log.flush()
-                    match = re.search(r"(?:epoch_loss|epoch loss|train_loss)\D+([0-9]+(?:\.[0-9]+)?)", line, re.IGNORECASE)
+                    match = re.search(r"epoch\s+\d+/\d+\s+mean loss\s+([0-9]+(?:\.[0-9]+)?)", line, re.IGNORECASE)
                     if match:
                         epoch_losses.append(float(match.group(1)))
+                        epoch_end_times.append(round(time.monotonic() - started, 2))
+                    item_match = re.search(r"train items (\d+), calibration items", line)
+                    if item_match:
+                        train_items = int(item_match.group(1))
+                    budget_match = re.search(r"(\d+) optimizer updates over", line)
+                    if budget_match:
+                        planned_updates = int(budget_match.group(1))
                 if time.monotonic() - last_persist > 5:
                     _save_state(phase="gpu_training", status="in_progress", training={"started": True, "run_name": args.run_name, "checkpoint": last_checkpoint, "epochs_completed": len(epoch_losses), "telemetry_samples": len(samples)})
                     last_persist = time.monotonic()
@@ -213,6 +231,11 @@ def run_training(args) -> dict:
         "gpu_max_utilization_pct": max((s["utilization_pct"] for s in samples), default=None),
         "telemetry_samples": len(samples),
         "epoch_loss_lines": epoch_losses,
+        "epoch_end_elapsed_s": epoch_end_times,
+        "epoch_intervals_including_checkpoint_s": [round(b - a, 2) for a, b in zip(epoch_end_times, epoch_end_times[1:])],
+        "training_items_per_epoch": train_items,
+        "planned_optimizer_updates": planned_updates,
+        "overall_training_items_per_s": round(train_items * len(epoch_losses) / (time.monotonic() - started), 3) if train_items and epoch_losses else None,
         "checkpoint": last_checkpoint,
         "log": str(log_path),
         "command": command,

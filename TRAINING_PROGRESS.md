@@ -2,7 +2,7 @@
 
 ## Fase atual
 
-Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 189 rótulos salvos na última amostra, de uma seleção de 933 candidatos para compor 500 exemplos após deduplicação e split por documento. Nenhum treinamento foi iniciado. A contagem corrente está em `training_state.json`.
+Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 351 rótulos salvos na última amostra, para compor 500 exemplos após deduplicação e split por documento. Nenhum treinamento foi iniciado. A contagem corrente está em `training_state.json`.
 
 ## Concluído
 
@@ -33,6 +33,10 @@ Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 189 rótulos s
 - [x] Após 165 rótulos, a professora retornou probabilidades que somavam 0,9 e esgotou as tentativas. A resposta foi rejeitada; o lote agora é dividido recursivamente em chamadas menores, descartando casos individuais ainda inválidos, sem inventar rótulos.
 - [x] A representação `expected` é derivada da mesma resposta `gold`; a retomada verifica comprimentos e IDs duplicados dos checkpoints. Um teste offline cobre a divisão do lote e a rejeição individual; 11 testes passaram.
 - [x] Corrigidos parser de temperatura decimal da GPU e localização do executável no ambiente uv para a futura etapa de treino.
+- [x] Dry-run oficial preliminar com 213 linhas parciais: 426 decisões válidas, nenhuma descartada, 384 itens de treino após calibração e 96 atualizações previstas para 4 épocas. Repetir com os splits finais.
+- [x] Após interrupção controlada durante chamada ao Hub, 336 rótulos foram preservados e os três checkpoints passaram na verificação de IDs, alinhamento e hashes. Pipeline retomado, agora priorizando teste e validação, com reserva de aproximadamente 10% em cada split.
+- [x] A verificação offline de consulta normalizada por similaridade textual >= 0,90 encontrou zero pares entre splits nas 456 consultas propostas; não substitui auditoria semântica ou revisão humana.
+- [x] `prepare_gpu` verifica a fila do ComfyUI antes de pedir ao Hub a descarga da professora. Testes offline: 12 passaram.
 
 ## Pendências imediatas
 
@@ -50,4 +54,4 @@ Rotulagem do piloto sintético com `strata/inkling-2-mini-sq-10`: 189 rótulos s
 
 ## Próximo passo exato
 
-Monitorar a sessão ativa do pipeline (session id 93931) e `training_state.json`; após rotulagem, validar os splits e executar o dry-run oficial de `laya-train`. Se interrompido, retomar com `.venv/bin/python -m synthetic_training.pipeline --target-pairs 500 --teacher strata/inkling-2-mini-sq-10`.
+Monitorar a sessão ativa do pipeline (session id 62440) e `training_state.json`; após rotulagem, validar os splits e executar o dry-run oficial de `laya-train`. Se interrompido, retomar com `.venv/bin/python -m synthetic_training.pipeline --target-pairs 500 --teacher strata/inkling-2-mini-sq-10`.

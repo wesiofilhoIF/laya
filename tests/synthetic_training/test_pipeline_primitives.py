@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import pytest
 from unittest.mock import Mock
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from synthetic_training.teacher_client import HubTeacher
 from synthetic_training.schemas import LabelBatch
 from synthetic_training.teacher_labeler import _validated_labels
 from synthetic_training.validate_dataset import validate_file
+from synthetic_training import train_laya
 
 
 def _example():
@@ -63,6 +65,23 @@ def test_invalid_teacher_batch_is_split_and_bad_singleton_is_excluded():
 
     labels = _validated_labels([case("candidate-good"), case("candidate-bad")], Teacher())
     assert set(labels) == {"candidate-good"}
+
+
+def test_gpu_preparation_refuses_unload_with_comfy_work(monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    monkeypatch.setattr(train_laya, "_gpu_sample", lambda: {"vram_used_mib": 11000, "vram_total_mib": 12282})
+    monkeypatch.setattr(train_laya, "_hub_gpu_residents", lambda: {"strata_loaded": ["strata/teacher"]})
+    response = Mock()
+    response.json.return_value = {"queue_running": [[1]], "queue_pending": []}
+    monkeypatch.setattr(train_laya.httpx, "get", lambda *a, **k: response)
+    unload = Mock()
+    monkeypatch.setattr(train_laya.httpx, "post", unload)
+    with pytest.raises(RuntimeError, match="ComfyUI"):
+        train_laya.prepare_gpu("strata/teacher")
+    unload.assert_not_called()
 
 
 def test_privacy_redacts_credentials_before_checks():

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import random
 import tempfile
 from datetime import datetime, timezone
@@ -138,12 +140,30 @@ def run(target_pairs: int = 500, teacher_id: str | None = None, max_documents: i
         raise RuntimeError("label checkpoints have different lengths; preserve and reconcile before resuming")
     if len({row["candidate_id"] for row in manifest}) != len(manifest):
         raise RuntimeError("label manifest contains duplicate candidate IDs; preserve and reconcile before resuming")
+    for row, gold_item, expected_item in zip(manifest, raw_gold, raw_expected):
+        state = gold_item.get("state", "")
+        if (not state or state != expected_item.get("state") or
+                hashlib.sha256(state.encode("utf-8")).hexdigest() != row.get("state_sha256")):
+            raise RuntimeError("label checkpoint alignment or state hash mismatch; preserve and reconcile before resuming")
     existing = {row["candidate_id"] for row in manifest}
     gold_by_id = {row["candidate_id"]: example for row, example in zip(manifest, raw_gold)}
     expected_by_id = {row["candidate_id"]: example for row, example in zip(manifest, raw_expected)}
+    quotas = {"train": round(target_pairs * 0.70), "validation": round(target_pairs * 0.15)}
+    quotas["test"] = target_pairs - quotas["train"] - quotas["validation"]
+    counts = {name: sum(split_for_document(row["source_path"], SETTINGS.seed) == name for row in manifest)
+              for name in quotas}
+    # Keep a modest reserve for deduplication and invalid responses. Work on the
+    # smallest held-out groups first so that shortage is visible early.
+    goals = {name: quota + max(8, math.ceil(quota * 0.10)) for name, quota in quotas.items()}
     pending = [item for item in selected if item["candidate_id"] not in existing]
+    pending.sort(key=lambda item: {"test": 0, "validation": 1, "train": 2}[
+        split_for_document(item["source_path"], SETTINGS.seed)])
     for offset in range(0, len(pending), SETTINGS.label_batch_size):
-        batch = pending[offset:offset + SETTINGS.label_batch_size]
+        batch = [item for item in pending[offset:offset + SETTINGS.label_batch_size]
+                 if counts[split_for_document(item["source_path"], SETTINGS.seed)] <
+                 goals[split_for_document(item["source_path"], SETTINGS.seed)]]
+        if not batch:
+            continue
         gold, batch_manifest = label_candidates(batch, teacher, batch_size=SETTINGS.label_batch_size, soft=True)
         # Use identical candidate ordering from the labeler and its manifest; only valid responses are appended.
         # Derive the hard representation from the exact validated soft labels.
@@ -162,6 +182,7 @@ def run(target_pairs: int = 500, teacher_id: str | None = None, max_documents: i
         for row, gold_item, expected_item in zip(batch_manifest, gold, expected):
             existing.add(row["candidate_id"])
             manifest.append(row)
+            counts[split_for_document(row["source_path"], SETTINGS.seed)] += 1
             gold_by_id[row["candidate_id"]] = gold_item
             expected_by_id[row["candidate_id"]] = expected_item
         _atomic_jsonl(raw_manifest_path, manifest)

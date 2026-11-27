@@ -19,7 +19,7 @@
 | Coletor (reconsulta antes de gerar dados) | 4.677 consultas, 17.266 chunks, 1 feedback positivo, 2 chunks rotulados; `ready_for_training=false` |
 | Laya trainer | 0.5.6; opções conferidas na CLI instalada |
 | Ambiente uv | Python 3.12.15, PyTorch 2.15.0+cu132, CUDA 13.2, Transformers 5.24.1, Pydantic 2.14.4, httpx 0.29.0 |
-| Testes unitários offline | 11 passaram no ambiente isolado |
+| Testes unitários offline | 12 passaram no ambiente isolado |
 | Smoke test Qdrant | 5 candidatos recuperados; coletor de produção não tocado |
 | Professor Inkling | 3/3 controles; 22,782 s com carga fria; 1.661 tokens de prompt + 392 de conclusão |
 | Professor Ornith | 2/3 controles; hardware diferente recebeu relevância 2 e suficiência falsa |
@@ -29,11 +29,13 @@
 | Consultas sintéticas propostas | 456 (229 pt, 152 en, 75 mistas) em 152 documentos |
 | Estilos de consulta | 158 diretas, 142 técnicas, 63 com erro leve, 93 informais |
 | Candidatos consultados no Qdrant | 2.736 pares, com trecho-fonte e candidatos recuperados |
-| Rotulagem sintética | 189 pares salvos na última amostra; todos gerados pela professora, sem revisão humana |
+| Rotulagem sintética | 351 pares salvos na última amostra: 336 treino, 15 teste; todos gerados pela professora, sem revisão humana |
 | Primeiros 60 rótulos (argmax) | Relevância 0: 15, 1: 20, 2: 25; suficiência false: 35, true: 25; 34 pt, 18 en, 8 mistas |
 | Primeiros 60 candidatos | 49 retornados pelo Qdrant; 11 evidências do documento-fonte |
 | Lote após ajuste | 3 casos; respostas de 348 e 353 tokens em 7 s por chamada nos logs do motor; sem novos 502 até este registro |
 | GPU durante rotulagem | 11.478 MiB usados, 447 MiB livres; 58,92 °C e 96% de utilização numa amostra |
+| Dry-run preliminar oficial | 213 linhas, 426 decisões válidas, 0 descartadas; 384 itens após separação de calibração, 96 atualizações previstas para 4 épocas. Não é treinamento. |
+| Verificação preliminar de consultas | 456 consultas; nenhum par entre splits com similaridade textual normalizada >= 0,90; sem garantia contra duplicatas semânticas |
 | Pares finais / treino | Ainda não validados / não iniciado |
 
 ## Comparativos
