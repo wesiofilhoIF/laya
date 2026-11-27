@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import json
+import sys
+from unittest.mock import Mock
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from synthetic_training.cache import TeacherCache
+from synthetic_training.document_loader import Document, load_documents
+from synthetic_training.generate_queries import generate_queries
+from synthetic_training.privacy import has_secret_pattern, redact_sensitive
+from synthetic_training.schemas import DocumentQuestions, LayaExample, LabelDistribution, ProposedQuestion, QueryBatch
+from synthetic_training.split_dataset import split_for_document, split_compatible
+from synthetic_training.teacher_client import HubTeacher
+from synthetic_training.schemas import LabelBatch
+from synthetic_training.validate_dataset import validate_file
+
+
+def _example():
+    state = "Consulta: como configurar?\nDocumento: Teste\nTrecho: evidência explícita."
+    questions = {
+        "relevance": {"type": "score", "instructions": "Avalie a evidência.", "criteria": ["Irrelevante", "Relacionado, mas insuficiente", "Responde diretamente"]},
+        "sufficient": {"type": "noul", "instructions": "O trecho basta?"},
+    }
+    gold = {
+        "relevance": {"probabilities": {"0": 0.1, "1": 0.2, "2": 0.7}},
+        "sufficient": {"probabilities": {"false": 0.15, "true": 0.85}},
+    }
+    return {"state": state, "questions": questions, "gold": gold}
+
+
+def test_laya_schema_accepts_soft_distributions():
+    parsed = LayaExample.model_validate(_example())
+    assert parsed.gold["relevance"]["probabilities"]["2"] == 0.7
+
+
+def test_teacher_distributions_are_checked_and_normalized():
+    parsed = LabelDistribution(relevance={"0": 0.1, "1": 0.2, "2": 0.71}, sufficient={"false": 0.3, "true": 0.7}, rationale="Evidence points to class 2.")
+    assert abs(sum(parsed.relevance.values()) - 1) < 1e-9
+
+
+def test_privacy_redacts_credentials_before_checks():
+    source = "api_key=abc123 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdefghijklmno"
+    clean = redact_sensitive(source)
+    assert "abc123" not in clean
+    assert "eyJhbGci" not in clean
+    assert not has_secret_pattern(clean)
+
+
+def test_cache_round_trip(tmp_path):
+    cache = TeacherCache(tmp_path / "teacher.sqlite")
+    key = cache.key("local/model", "label", "system", "prompt")
+    cache.put(key, "local/model", "label", {"labels": []})
+    assert cache.get(key) == {"labels": []}
+
+
+def test_teacher_uses_portable_json_contract_and_disables_reasoning(monkeypatch):
+    observed = {}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            content = (
+                '{"labels":[{"candidate_id":"candidate-123","relevance":'
+                '{"relevance":{"0":0.0,"1":0.1,"2":0.9},'
+                '"sufficient":{"false":0.1,"true":0.9},"rationale":"Direct evidence."}}]}'
+            )
+            return {"choices": [{"message": {"content": content}}], "usage": {"completion_tokens": 30}}
+
+    def fake_post(url, json, timeout):
+        observed.update(json)
+        return Response()
+
+    monkeypatch.setattr("synthetic_training.teacher_client.httpx.post", fake_post)
+    result = HubTeacher("local/test-model").complete_validated(
+        "label_candidates", "Return JSON.", "Score candidate-123.", LabelBatch
+    )
+    assert result.labels[0].candidate_id == "candidate-123"
+    assert observed["reasoning_effort"] == "none"
+    assert "response_format" not in observed
+
+
+def test_query_generation_resumes_by_completed_document_batch():
+    class StubTeacher:
+        def __init__(self):
+            self.calls = []
+            self.model_id = "local/stub"
+
+        def complete_validated(self, purpose, system, prompt, schema, max_tokens):
+            payload = json.loads(prompt.split("\n\n", 1)[1])
+            doc_ids = [row["doc_id"] for row in payload["documents"]]
+            self.calls.extend(doc_ids)
+            return QueryBatch(documents=[
+                DocumentQuestions(doc_id=doc_id, questions=[
+                    ProposedQuestion(query=f"Como usar {doc_id}?", language="pt", style="direct", target_claim="uso registrado")
+                ]) for doc_id in doc_ids
+            ])
+
+    docs = [
+        Document(doc_id="document001", path="Projects/a.md", title="A", area="Projects", tags=(), created="", updated="", body="A", chunks=("A",)),
+        Document(doc_id="document002", path="Projects/b.md", title="B", area="Projects", tags=(), created="", updated="", body="B", chunks=("B",)),
+    ]
+    teacher = StubTeacher()
+    checkpoint = []
+    first = generate_queries(docs[:1], teacher, batch_size=1, on_batch=lambda ids, rows: checkpoint.append((ids, rows)))
+    completed = {doc_id for ids, _ in checkpoint for doc_id in ids}
+    resumed = generate_queries(
+        docs,
+        teacher,
+        batch_size=1,
+        existing_queries=first,
+        completed_doc_ids=completed,
+        on_batch=lambda ids, rows: checkpoint.append((ids, rows)),
+    )
+    assert teacher.calls == ["document001", "document002"]
+    assert len(resumed) == 2
+    assert checkpoint[-1][0] == ["document002"]
+
+
+def test_document_loader_uses_safe_technical_areas_and_existing_chunker(tmp_path):
+    (tmp_path / "Projects").mkdir()
+    (tmp_path / "Familia").mkdir()
+    content = "---\ntags: [GPU, RAG]\ncreated: 2026-11-27\n---\n# CUDA setup\n\nUse CUDA for local training."
+    (tmp_path / "Projects" / "technical.md").write_text(content, encoding="utf-8")
+    (tmp_path / "Familia" / "private.md").write_text("# Private note\nNot a training source.", encoding="utf-8")
+    docs = load_documents(tmp_path, areas={"Projects", "Familia"})
+    assert len(docs) == 1
+    assert docs[0].area == "Projects"
+    assert docs[0].tags == ("GPU", "RAG")
+    assert "Use CUDA" in docs[0].chunks[0]
+
+
+def test_split_assignment_is_stable_and_pair_requires_same_document_group():
+    assert split_for_document("Projects/a.md", 42) == split_for_document("Projects/a.md", 42)
+    assert split_compatible({"source_path": "Projects/a.md", "candidate_path": "Projects/a.md"}, 42)
+
+
+def test_validate_dataset_reads_one_json_object_per_line(tmp_path):
+    path = tmp_path / "sample.jsonl"
+    path.write_text(json.dumps(_example(), ensure_ascii=False) + "\n", encoding="utf-8")
+    report = validate_file(path)
+    assert report["valid"] is True
+    assert report["examples"] == 1

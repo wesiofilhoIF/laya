@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "laya-rag-synthetic-training"
+version = "0.1.0"
+description = "Private local synthetic data and classic Laya training for the Paulo RAG"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "laya==0.5.6",
+  "httpx>=0.28,<1",
+  "pydantic>=2.7,<3",
+  "psutil>=5.9,<8",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[tool.setuptools]
+packages = ["synthetic_training"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/synthetic_training"]
+addopts = "-q"
